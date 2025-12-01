@@ -1,0 +1,161 @@
+{
+	"info": {
+		"_postman_id": "2a412d7c-9b1d-49f4-8d44-8ebd7e2171dc",
+		"name": "TestSuite.Data-Validation",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "48532645",
+		"_collection_link": "https://ajay-talloju-12013.postman.co/workspace/Ajay-T's-Workspace~78da86fc-7024-405d-89b9-403f0dc469cc/collection/48532645-2a412d7c-9b1d-49f4-8d44-8ebd7e2171dc?action=share&source=collection_link&creator=48532645"
+	},
+	"item": [
+		{
+			"name": "Validate All Authors",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"let authors = pm.response.json();",
+							"",
+							"pm.test(\"Response is an array\", function () {",
+							"    pm.expect(authors).to.be.an(\"array\");",
+							"});",
+							"",
+							"pm.test(\"Each author has ID, FirstName, and LastName\", function () {",
+							"    authors.forEach(a => {",
+							"        pm.expect(a).to.have.property(\"id\");",
+							"        pm.expect(a).to.have.property(\"firstName\");",
+							"        pm.expect(a).to.have.property(\"lastName\");",
+							"    });",
+							"});"
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": ""
+				},
+				"url": {
+					"raw": "{{APPSERVICEURL}}/Authors",
+					"host": [
+						"{{APPSERVICEURL}}"
+					],
+					"path": [
+						"Authors"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Validate Author by ID",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"let author = pm.response.json();",
+							"",
+							"pm.test(\"Author ID matches requested ID\", function () {",
+							"    pm.expect(author.id).to.eql(1);",
+							"});",
+							"",
+							"pm.test(\"Author has valid fields\", function () {",
+							"    pm.expect(author).to.have.property(\"firstName\");",
+							"    pm.expect(author).to.have.property(\"lastName\");",
+							"});"
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": ""
+				},
+				"url": {
+					"raw": "{{APPSERVICEURL}}/Authors/1",
+					"host": [
+						"{{APPSERVICEURL}}"
+					],
+					"path": [
+						"Authors",
+						"1"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Validate Nonexistent Author",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 404\", function () {",
+							"    pm.response.to.have.status(404);",
+							"});"
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": ""
+				},
+				"url": {
+					"raw": "{{APPSERVICEURL}}/Authors/9999",
+					"host": [
+						"{{APPSERVICEURL}}"
+					],
+					"path": [
+						"Authors",
+						"9999"
+					]
+				}
+			},
+			"response": []
+		}
+	]
+}

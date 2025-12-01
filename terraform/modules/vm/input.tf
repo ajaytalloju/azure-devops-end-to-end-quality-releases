@@ -1,0 +1,10 @@
+variable "location" {}
+variable "resource_group" {}
+variable "subnet" {}
+variable "public_ip" {}
+variable "vm_name" {}
+variable "resource_type" {}
+variable "application_type" {}
+variable "admin_username" {}
+variable "ssh_public_key" {}
+variable "source_image_id" {}

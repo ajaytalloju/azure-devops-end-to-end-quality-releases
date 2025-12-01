@@ -1,0 +1,127 @@
+{
+  "info": {
+    "_postman_id": "d5a56a91-8ed6-4bc6-bdce-66871409aa4b",
+    "name": "TestSuite.Regression",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Get all authors",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "var authors = pm.response.json();",
+              "pm.test(\"First author has ID and Name\", function () {",
+              "  pm.expect(authors[0].id).to.not.be.undefined;",
+              "  pm.expect(authors[0].firstName).to.not.be.undefined;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{APPSERVICEURL}}/Authors",
+          "host": ["{{APPSERVICEURL}}"],
+          "path": ["Authors"]
+        }
+      }
+    },
+    {
+      "name": "Get Author by ID",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "var authorData = pm.response.json();",
+              "pm.test(\"Author has ID and lastName\", function () {",
+              "  pm.expect(authorData.id).to.not.be.undefined;",
+              "  pm.expect(authorData.lastName).to.not.be.undefined;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{APPSERVICEURL}}/Authors/1",
+          "host": ["{{APPSERVICEURL}}"],
+          "path": ["Authors", "1"]
+        }
+      }
+    },
+    {
+      "name": "Create new Author",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 or 201\", function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "",
+              "var newAuthor = pm.response.json();",
+              "pm.test(\"Response has ID\", function () {",
+              "  pm.expect(newAuthor.id).to.not.be.undefined;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": 99999,\n  \"idBook\": 10000,\n  \"firstName\": \"Ajay\",\n  \"lastName\": \"Talloju\"\n}"
+        },
+        "url": {
+          "raw": "{{APPSERVICEURL}}/Authors",
+          "host": ["{{APPSERVICEURL}}"],
+          "path": ["Authors"]
+        }
+      }
+    },
+    {
+      "name": "Remove Author",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 or 204\", function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{APPSERVICEURL}}/Authors/99999",
+          "host": ["{{APPSERVICEURL}}"],
+          "path": ["Authors", "99999"]
+        }
+      }
+    }
+  ]
+}

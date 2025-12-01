@@ -1,0 +1,13 @@
+variable "subscription_id" {}
+variable "tenant_id" {}
+variable "client_id" {}
+variable "client_secret" {}
+variable "location" {}
+variable "resource_group" {}
+variable "virtual_network_name" {}
+variable "application_type" {}
+variable "address_prefix_test" {}
+variable "address_space" {}
+variable "admin_username" {}
+variable "ssh_public_key" {}
+variable "source_image_id" {}

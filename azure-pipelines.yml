@@ -1,0 +1,299 @@
+trigger:
+  none
+  
+name: Azure Pipelines
+
+variables:
+  python.version: '3.10'
+  terraform.version: '1.4.6'
+  appName: 'ajay-udacity-AppService'
+  terraformDir: '$(System.DefaultWorkingDirectory)/terraform/environments/test'
+  testsDir: '$(System.DefaultWorkingDirectory)/automatedtesting'
+
+stages:
+- stage: Provisioning
+  displayName: "Provisioning Infrastructure"
+  jobs:
+  - job: TerraformProvisioning
+    displayName: "Terraform Init, Plan & Apply"
+    pool:
+      name: 'myAgentPool'
+
+    steps:
+    #Download SSH Private Key from Secure Files
+    - task: DownloadSecureFile@1
+      name: ssh_private_key
+      displayName: 'Download Private Key'
+      inputs:
+        secureFile: 'linuxvmtest_key.pem'
+
+    #Read Public Key from Private Key
+    - script: |
+        chmod 600 $(ssh_private_key.secureFilePath)
+        ssh-keygen -y -f $(ssh_private_key.secureFilePath) > $(Pipeline.Workspace)/linuxvmtest_key.pub
+      displayName: "Generate Public Key from Private Key"
+
+    #Install Terraform
+    - task: TerraformInstaller@1
+      displayName: "Install Terraform"
+      inputs:
+        terraformVersion: '$(terraform.version)'
+
+    #Terraform Init
+    - task: TerraformTaskV4@4
+      displayName: "Terraform Init"
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        backendServiceArm: 'myservicecon'
+        backendAzureRmResourceGroupName: 'Azuredevops'
+        backendAzureRmStorageAccountName: 'tfstate616531057'
+        backendAzureRmContainerName: 'tfstate'
+        backendAzureRmKey: 'terraform.tfstate'
+        workingDirectory: '$(terraformDir)'
+
+    #Terraform Plan
+    - task: TerraformTaskV4@4
+      displayName: "Terraform Plan"
+      inputs:
+        provider: 'azurerm'
+        command: 'plan'
+        environmentServiceNameAzureRM: 'myservicecon'
+        workingDirectory: '$(terraformDir)'
+        commandOptions: '-var "ssh_public_key=$(Pipeline.Workspace)/linuxvmtest_key.pub"'
+
+
+    # Terraform Apply
+    - task: TerraformTaskV4@4
+      displayName: "Terraform Apply"
+      inputs:
+        provider: 'azurerm'
+        command: 'apply'
+        environmentServiceNameAzureRM: 'myservicecon'
+        workingDirectory: '$(terraformDir)'
+        commandOptions: '-var "ssh_public_key=$(Pipeline.Workspace)/linuxvmtest_key.pub"'
+
+- stage: Build
+  displayName: "Build Stage"
+  dependsOn: Provisioning
+  jobs:
+  - job: Build
+    pool:
+      name: 'myAgentPool'  
+    steps:
+    - script: |
+        mkdir -p $(Build.ArtifactStagingDirectory)
+      displayName: "Ensure Artifact Directory Exists"
+
+    - task: ArchiveFiles@2
+      displayName: "Archive FakeRestAPI"
+      inputs:
+        rootFolderOrFile: '$(testsDir)/jmeter/fakerestapi'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId)-fakerestapi.zip'
+        replaceExistingArchive: true
+
+    - publish: $(Build.ArtifactStagingDirectory)/$(Build.BuildId)-fakerestapi.zip
+      displayName: "Upload FakeRestAPI Package"
+      artifact: drop-fakerestapi
+
+    - task: ArchiveFiles@2
+      displayName: "Archive Selenium Tests"
+      inputs:
+        rootFolderOrFile: '$(testsDir)/selenium'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/selenium-tests.zip'
+        replaceExistingArchive: true
+
+    - publish: $(Build.ArtifactStagingDirectory)/selenium-tests.zip  
+      displayName: "Upload Selenium Tests"
+      artifact: selenium
+
+- stage: Deploy
+  displayName: "Deploy Web App to Azure"
+  dependsOn: Build
+  jobs:
+  - deployment: DeployFakeRestAPI
+    displayName: "Deploy FakeRestAPI WebApp"
+    environment: 'TESTENV'
+    pool:
+      name: 'myAgentPool'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: AzureWebApp@1
+            displayName: "Deploy Azure Web App"
+            inputs:
+              azureSubscription: 'myservicecon'
+              appType: 'webApp'
+              appName: '$(appName)'
+              package: '$(Pipeline.Workspace)/drop-fakerestapi/$(Build.BuildId)-fakerestapi.zip'
+              deploymentMethod: auto
+
+- stage: UITests
+  displayName: "Run Selenium UI Tests"
+  dependsOn: Deploy
+  jobs:
+  - deployment: UITests
+    displayName: "Run Selenium UI Tests"
+    environment:
+      name: 'TESTENV'
+      resourceType: 'VirtualMachine'
+    pool:
+      name: 'myAgentPool'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: Bash@3
+            displayName: "Install System Dependencies"
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo ">>> Updating apt packages"
+                sudo apt-get update -y
+                sudo apt-get install -y python3 python3-venv python3-pip wget unzip xvfb curl
+
+          - download: current
+            displayName: "Download Selenium Tests"
+            artifact: selenium
+
+          - task: Bash@3
+            displayName: "Setup Python venv and Selenium"
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(Pipeline.Workspace)/selenium
+                echo ">>> Creating Python virtual environment"
+                python3 -m venv selenium-venv
+
+                echo ">>> Activating virtual environment"
+                source selenium-venv/bin/activate
+
+                echo ">>> Upgrading pip"
+                python -m pip install --upgrade pip
+
+                echo ">>> Installing Selenium"
+                python -m pip install selenium
+
+          #Run UI Tests
+          - task: Bash@3
+            displayName: "Run Selenium UI Tests"
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(Pipeline.Workspace)/selenium
+                source selenium-venv/bin/activate
+
+                # Unzip test scripts if they are zipped
+                unzip -o selenium-tests.zip -d .
+
+                # Create log folder
+                sudo mkdir -p /var/log/selenium
+
+                # Run Selenium tests and redirect output to log
+                python fun-ui-test.py > fun-ui-test.log 2>&1
+
+                # Show log output in pipeline
+                cat fun-ui-test.log
+
+                # Move log to central location
+                sudo mv fun-ui-test.log /var/log/selenium/fun-ui-test.log
+
+                echo ">>> UI Tests Completed"
+
+- stage: IntegrationTests
+  displayName: "Integration Tests"
+  dependsOn: UITests
+  jobs:
+  - job: PostmanTests
+    displayName: "Run Postman Tests"
+    pool:
+      name: 'myAgentPool'
+    steps:
+    - task: NodeTool@0
+      displayName: "Install Node v18.X"
+      inputs:
+        versionSpec: '18.x'
+
+    - script: npm install -g newman
+      displayName: "Install Newman"
+
+    # Run Regression Test
+    - script: |
+        newman run $(testsDir)/postman/TestSuite.Regression.postman_collection.json \
+        -e "$(testsDir)/postman/Test Environment.postman_environment.json" \
+        --delay-request 5000 --bail --reporters cli,junit \
+        --reporter-junit-export Results/RegressionTests.xml
+      displayName: "Run Regression Tests"
+      continueOnError: true
+
+    # Run Data Validation Test
+    - script: |
+        newman run $(testsDir)/postman/TestSuite.Data-Validation.postman_collection.json \
+        -e "$(testsDir)/postman/Test Environment.postman_environment.json" \
+        --delay-request 5000 --bail --reporters cli,junit \
+        --reporter-junit-export Results/DataValidationTests.xml
+      displayName: "Run Data Validation Tests"
+      continueOnError: true
+
+    # Publish Test Results to Azure DevOps
+    - task: PublishTestResults@2
+      displayName: "Publish Test Results"
+      condition: always()
+      inputs:
+        testResultsFormat: 'JUnit'
+        testResultsFiles: '$(System.DefaultWorkingDirectory)/Results/*.xml'
+
+- stage: JMeterTests
+  displayName: "JMeter Tests"
+  dependsOn: IntegrationTests
+  jobs:
+  - job: JMeterTests
+    displayName: "Run JMeter Tests"
+    pool:
+      name: 'myAgentPool'
+    steps:
+
+    - task: Bash@3
+      displayName: "Prepare JMeter Folders"
+      inputs:
+        targetType: 'inline'
+        script: |
+          mkdir -p $(testsDir)/jmeter/test-suite/endurancereport
+          mkdir -p $(testsDir)/jmeter/test-suite/stressreport
+
+    # Run Endurance Test
+    - task: Bash@3
+      displayName: "Run Endurance Test"
+      inputs:
+        targetType: 'inline'
+        script: |
+          export PATH=/opt/jmeter/bin:$PATH
+          jmeter -n \
+            -t $(testsDir)/jmeter/test-suite/EnduranceTestSuite.jmx \
+            -l $(testsDir)/jmeter/test-suite/endurancetest-results.jtl \
+            -e -o $(testsDir)/jmeter/test-suite/endurancereport
+
+    # Run Stress Test
+    - task: Bash@3
+      displayName: "Run Stress Test"
+      inputs:
+        targetType: 'inline'
+        script: |
+          export PATH=/opt/jmeter/bin:$PATH
+          jmeter -n \
+            -t $(testsDir)/jmeter/test-suite/StressTestSuite.jmx \
+            -l $(testsDir)/jmeter/test-suite/stresstest-results.jtl \
+            -e -o $(testsDir)/jmeter/test-suite/stressreport
+
+    # Publish all JMeter results and reports
+    - task: PublishBuildArtifacts@1
+      displayName: "Publish JMeter Results"
+      inputs:
+        PathtoPublish: '$(testsDir)/jmeter/test-suite'
+        ArtifactName: 'jmeter'
+        publishLocation: 'Container'
